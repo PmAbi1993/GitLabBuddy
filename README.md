@@ -1,6 +1,6 @@
 # GitLab Buddy
 
-GitLab Buddy is a Model Context Protocol server for safe, review-oriented GitLab merge request workflows. The first scaffold focuses on a production-shaped foundation: TypeScript, config validation, GitLab REST access, split tool modules, and tested read tools.
+GitLab Buddy is a Model Context Protocol server for safe, review-oriented GitLab merge request workflows. The current scaffold focuses on a production-shaped foundation: TypeScript, config validation, GitLab REST access, split tool modules, and tested read-only review context tools.
 
 ## Current Scope
 
@@ -9,16 +9,16 @@ Implemented in this initial scaffold:
 - `get_projects`
 - `list_merge_requests`
 - `get_merge_request`
+- `get_merge_request_diffs`
+- `get_merge_request_discussions`
+- `prepare_review_context`
 - Environment-driven configuration with fail-fast validation
 - Consistent JSON MCP responses
 - GitLab-aware error hints
-- Unit tests for config, response helpers, registration, and read-tool API mapping
+- Unit tests for config, response helpers, registration, read-tool API mapping, diff truncation, discussion grouping, and review-context composition
 
 Planned next:
 
-- Diff retrieval and truncation handling
-- Discussion grouping
-- Review context preparation
 - Comment planning
 - Confirmed write tools
 
@@ -27,7 +27,15 @@ Planned next:
 - Node.js 20 or newer
 - A GitLab token with the least scopes required for your intended usage
 
-For Phase 1 read-only usage, use a token that can read the target project and merge request metadata. Future comment-posting tools will require API access and explicit write confirmation.
+For current read-only usage, use a token that can read the target project, merge request metadata, diffs, discussions, approvals, and pipelines. Future comment-posting tools will require API access and explicit write confirmation.
+
+## Tool Notes
+
+`get_merge_request_diffs` respects the configured `REVIEW_MAX_FILES` and `REVIEW_MAX_DIFF_BYTES` caps. When a response is truncated, the payload includes `truncated`, `reason`, and `next_action` fields.
+
+`get_merge_request_discussions` groups notes into unresolved, resolved, general, and diff-position discussions so reviewers can avoid repeating existing feedback.
+
+`prepare_review_context` composes MR metadata, approvals, latest pipeline state, diffs, and discussions into a compact JSON payload intended for AI review.
 
 ## Configuration
 

@@ -11,7 +11,10 @@ describe("tool registration", () => {
     expect(server.tools.map((tool) => tool.name)).toEqual([
       "get_projects",
       "list_merge_requests",
-      "get_merge_request"
+      "get_merge_request",
+      "get_merge_request_diffs",
+      "get_merge_request_discussions",
+      "prepare_review_context"
     ]);
   });
 });

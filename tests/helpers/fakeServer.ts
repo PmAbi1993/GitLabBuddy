@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { z as zod } from "zod";
 import type { ToolRegistrar } from "../../src/tools/types.js";
 
 export interface RegisteredTool {
@@ -31,6 +32,12 @@ export class FakeServer implements ToolRegistrar {
       throw new Error(`Tool not registered: ${name}`);
     }
 
-    return tool;
+    return {
+      ...tool,
+      handler: (input: Record<string, unknown>) => {
+        const parsed = zod.object(tool.inputSchema).parse(input);
+        return tool.handler(parsed);
+      }
+    };
   }
 }

@@ -52,6 +52,52 @@ export interface GitLabMergeRequest {
   updated_at?: string;
 }
 
+export interface GitLabMergeRequestDiff {
+  old_path: string;
+  new_path: string;
+  diff?: string;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
+  generated_file?: boolean;
+  too_large?: boolean;
+  collapsed?: boolean;
+  binary?: boolean;
+  a_mode?: string;
+  b_mode?: string;
+}
+
+export interface GitLabDiscussion {
+  id: string;
+  individual_note?: boolean;
+  notes: GitLabDiscussionNote[];
+}
+
+export interface GitLabDiscussionNote {
+  id: number;
+  type?: string | null;
+  body: string;
+  author?: GitLabUser;
+  created_at?: string;
+  updated_at?: string;
+  resolvable?: boolean;
+  resolved?: boolean;
+  system?: boolean;
+  position?: GitLabDiscussionPosition | null;
+}
+
+export interface GitLabDiscussionPosition {
+  base_sha?: string;
+  start_sha?: string;
+  head_sha?: string;
+  old_path?: string;
+  new_path?: string;
+  position_type?: string;
+  old_line?: number | null;
+  new_line?: number | null;
+  line_range?: unknown;
+}
+
 export interface GitLabUser {
   id?: number;
   username?: string;
@@ -66,6 +112,23 @@ export interface GitLabApi {
   MergeRequests: {
     all(options?: Record<string, unknown>): Promise<GitLabMergeRequest[]>;
     show(projectId: string | number, mergeRequestIid: number, options?: Record<string, unknown>): Promise<GitLabMergeRequest>;
+    allDiffs?(
+      projectId: string | number,
+      mergeRequestIid: number,
+      options?: Record<string, unknown>
+    ): Promise<GitLabMergeRequestDiff[]>;
+    allPipelines?(
+      projectId: string | number,
+      mergeRequestIid: number,
+      options?: Record<string, unknown>
+    ): Promise<unknown[]>;
+  };
+  MergeRequestDiscussions?: {
+    all?(
+      projectId: string | number,
+      mergeRequestIid: number,
+      options?: Record<string, unknown>
+    ): Promise<GitLabDiscussion[]>;
   };
   MergeRequestApprovals?: {
     show?: (projectId: string | number, mergeRequestIid: number) => Promise<unknown>;
