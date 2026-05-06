@@ -43,6 +43,14 @@ export const createMergeRequestDiffNoteInput = z.object({
   dry_run: z.boolean().optional()
 });
 
+export const resolveDiscussionInput = z.object({
+  project_id: projectIdSchema,
+  merge_request_iid: z.number().int().positive(),
+  discussion_id: z.string().min(1),
+  confirm_write: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional()
+});
+
 export async function fetchMergeRequestDiscussions(
   context: ToolContext,
   input: z.infer<typeof getMergeRequestDiscussionsInput>
@@ -142,6 +150,27 @@ export function registerDiscussionTools(server: ToolRegistrar, context: ToolCont
       }
     }
   );
+
+  server.tool(
+    "resolve_discussion",
+    "Resolve an exact GitLab merge request discussion. Requires confirm_write: true and supports dry_run.",
+    resolveDiscussionInput.shape,
+    async (input) => {
+      try {
+        return ok(
+          await resolveDiscussion(context, {
+            projectId: input.project_id,
+            mergeRequestIid: input.merge_request_iid,
+            discussionId: input.discussion_id,
+            confirmWrite: input.confirm_write,
+            dryRun: input.dry_run
+          })
+        );
+      } catch (error) {
+        return gitlabFailure(error);
+      }
+    }
+  );
 }
 
 export interface CreateNoteRequest {
@@ -154,6 +183,14 @@ export interface CreateNoteRequest {
 
 export interface CreateDiffNoteRequest extends CreateNoteRequest {
   position: GitLabDiscussionPosition;
+}
+
+export interface ResolveDiscussionRequest {
+  projectId: string | number;
+  mergeRequestIid: number;
+  discussionId: string;
+  confirmWrite: boolean;
+  dryRun?: boolean | undefined;
 }
 
 export async function createMergeRequestNote(context: ToolContext, request: CreateNoteRequest) {
@@ -224,6 +261,32 @@ export async function createMergeRequestDiffNote(context: ToolContext, request: 
   };
 }
 
+export async function resolveDiscussion(context: ToolContext, request: ResolveDiscussionRequest) {
+  const guard = guardWrite(context, request.confirmWrite, request.dryRun);
+
+  if (!guard.ok) {
+    return guard;
+  }
+
+  if (guard.dry_run) {
+    return {
+      status: "dry_run",
+      kind: "discussion_resolution",
+      discussion_id: request.discussionId,
+      resolved: true
+    };
+  }
+
+  const result = await updateDiscussionResolved(context, request, true);
+
+  return {
+    status: "resolved",
+    kind: "discussion_resolution",
+    discussion_id: request.discussionId,
+    result
+  };
+}
+
 function guardWrite(context: ToolContext, confirmWrite: boolean, dryRun: boolean | undefined) {
   if (!confirmWrite) {
     return {
@@ -278,6 +341,35 @@ async function postMergeRequestDiffDiscussion(
         body,
         position: request.position
       })
+    }
+  );
+
+  const text = await response.text();
+  const payload = text ? JSON.parse(text) : null;
+
+  if (!response.ok) {
+    throw new Error(extractGitLabMessage(payload) ?? response.statusText);
+  }
+
+  return payload;
+}
+
+async function updateDiscussionResolved(
+  context: ToolContext,
+  request: ResolveDiscussionRequest,
+  resolved: boolean
+) {
+  const response = await fetch(
+    `${context.config.gitlabHost.replace(/\/$/, "")}/api/v4/projects/${encodeURIComponent(
+      String(request.projectId)
+    )}/merge_requests/${request.mergeRequestIid}/discussions/${encodeURIComponent(request.discussionId)}`,
+    {
+      method: "PUT",
+      headers: {
+        "PRIVATE-TOKEN": context.config.gitlabToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ resolved })
     }
   );
 

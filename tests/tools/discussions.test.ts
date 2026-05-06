@@ -212,6 +212,88 @@ describe("merge request write tools", () => {
       result: { id: "discussion" }
     });
   });
+
+  it("requires confirmation before resolving a discussion", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const server = new FakeServer();
+    registerDiscussionTools(server, context({ MergeRequestDiscussions: { all: vi.fn() } }));
+
+    const response = await server.getTool("resolve_discussion").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      discussion_id: "abc123"
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(payload.data).toMatchObject({
+      ok: false,
+      status: "failed",
+      error: { message: "Write operation requires confirm_write: true." }
+    });
+  });
+
+  it("dry-runs discussion resolution without calling GitLab", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const server = new FakeServer();
+    registerDiscussionTools(server, context({ MergeRequestDiscussions: { all: vi.fn() } }));
+
+    const response = await server.getTool("resolve_discussion").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      discussion_id: "abc123",
+      confirm_write: true,
+      dry_run: true
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(payload.data).toMatchObject({
+      status: "dry_run",
+      kind: "discussion_resolution",
+      discussion_id: "abc123",
+      resolved: true
+    });
+  });
+
+  it("resolves an exact discussion when confirmed", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: async () => JSON.stringify({ id: "abc/123", resolved: true })
+    });
+    vi.stubGlobal("fetch", fetch);
+    const server = new FakeServer();
+    registerDiscussionTools(server, context({ MergeRequestDiscussions: { all: vi.fn() } }));
+
+    const response = await server.getTool("resolve_discussion").handler({
+      project_id: "team/project",
+      merge_request_iid: 2,
+      discussion_id: "abc/123",
+      confirm_write: true,
+      dry_run: false
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://gitlab.example.com/api/v4/projects/team%2Fproject/merge_requests/2/discussions/abc%2F123",
+      {
+        method: "PUT",
+        headers: {
+          "PRIVATE-TOKEN": "token-placeholder",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ resolved: true })
+      }
+    );
+    expect(payload.data).toMatchObject({
+      status: "resolved",
+      kind: "discussion_resolution",
+      discussion_id: "abc/123",
+      result: { id: "abc/123", resolved: true }
+    });
+  });
 });
 
 function context(gitlab: Partial<ToolContext["gitlab"]>): ToolContext {
