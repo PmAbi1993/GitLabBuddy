@@ -12,6 +12,7 @@ Implemented in this initial scaffold:
 - `get_merge_request_diffs`
 - `get_merge_request_discussions`
 - `prepare_review_context`
+- `plan_review_comments`
 - Environment-driven configuration with fail-fast validation
 - Consistent JSON MCP responses
 - GitLab-aware error hints
@@ -19,7 +20,6 @@ Implemented in this initial scaffold:
 
 Planned next:
 
-- Comment planning
 - Confirmed write tools
 
 ## Requirements
@@ -36,6 +36,8 @@ For current read-only usage, use a token that can read the target project, merge
 `get_merge_request_discussions` groups notes into unresolved, resolved, general, and diff-position discussions so reviewers can avoid repeating existing feedback.
 
 `prepare_review_context` composes MR metadata, approvals, latest pipeline state, diffs, and discussions into a compact JSON payload intended for AI review.
+
+`plan_review_comments` accepts proposed findings and maps them to valid GitLab diff positions when possible. It does not post comments. If a finding cannot be mapped safely, it plans a general MR comment instead. Similar unresolved discussions are marked as duplicates.
 
 ## Configuration
 

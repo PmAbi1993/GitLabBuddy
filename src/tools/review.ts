@@ -2,9 +2,11 @@ import { z } from "zod";
 import { gitlabFailure } from "../gitlab/errors.js";
 import { ok } from "../mcp/responses.js";
 import { projectIdSchema } from "../mcp/schemas.js";
+import { planReviewComments } from "../review/commentPlanner.js";
+import { reviewFindingsSchema } from "../review/findings.js";
 import { fetchMergeRequestDiffs } from "./diffs.js";
 import { fetchMergeRequestDiscussions } from "./discussions.js";
-import type { GitLabMergeRequest, ToolContext, ToolRegistrar } from "./types.js";
+import type { GitLabDiscussion, GitLabMergeRequest, GitLabMergeRequestDiff, ToolContext, ToolRegistrar } from "./types.js";
 
 export const prepareReviewContextInput = z.object({
   project_id: projectIdSchema,
@@ -13,6 +15,12 @@ export const prepareReviewContextInput = z.object({
   max_files: z.number().int().positive().optional(),
   max_diff_bytes: z.number().int().positive().optional(),
   unresolved_discussions_only: z.boolean().optional().default(true)
+});
+
+export const planReviewCommentsInput = z.object({
+  project_id: projectIdSchema,
+  merge_request_iid: z.number().int().positive(),
+  findings: reviewFindingsSchema
 });
 
 export function registerReviewTools(server: ToolRegistrar, context: ToolContext): void {
@@ -74,6 +82,62 @@ export function registerReviewTools(server: ToolRegistrar, context: ToolContext)
       }
     }
   );
+
+  server.tool(
+    "plan_review_comments",
+    "Plan GitLab review comments from proposed findings without posting them.",
+    planReviewCommentsInput.shape,
+    async (input) => {
+      try {
+        const [mergeRequest, diffs, discussions] = await Promise.all([
+          context.gitlab.MergeRequests.show(input.project_id, input.merge_request_iid),
+          fetchRawDiffs(context, input.project_id, input.merge_request_iid),
+          fetchRawDiscussions(context, input.project_id, input.merge_request_iid)
+        ]);
+
+        return ok(
+          planReviewComments({
+            mergeRequest,
+            diffs,
+            discussions,
+            findings: input.findings
+          })
+        );
+      } catch (error) {
+        return gitlabFailure(error);
+      }
+    }
+  );
+}
+
+async function fetchRawDiffs(
+  context: ToolContext,
+  projectId: string | number,
+  mergeRequestIid: number
+): Promise<GitLabMergeRequestDiff[]> {
+  if (!context.gitlab.MergeRequests.allDiffs) {
+    throw new Error("GitLab client does not support MergeRequests.allDiffs.");
+  }
+
+  return context.gitlab.MergeRequests.allDiffs(projectId, mergeRequestIid, {
+    page: 1,
+    perPage: context.config.reviewMaxFiles
+  });
+}
+
+async function fetchRawDiscussions(
+  context: ToolContext,
+  projectId: string | number,
+  mergeRequestIid: number
+): Promise<GitLabDiscussion[]> {
+  if (!context.gitlab.MergeRequestDiscussions?.all) {
+    throw new Error("GitLab client does not support MergeRequestDiscussions.all.");
+  }
+
+  return context.gitlab.MergeRequestDiscussions.all(projectId, mergeRequestIid, {
+    page: 1,
+    perPage: 100
+  });
 }
 
 async function fetchApprovals(
