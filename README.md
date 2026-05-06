@@ -15,6 +15,7 @@ Implemented in this initial scaffold:
 - `plan_review_comments`
 - `create_merge_request_note`
 - `create_merge_request_diff_note`
+- `resolve_discussion`
 - `submit_review_comments`
 - Environment-driven configuration with fail-fast validation
 - Consistent JSON MCP responses
@@ -23,15 +24,16 @@ Implemented in this initial scaffold:
 
 Planned next:
 
-- Resolve-discussion workflow
-- Full review submission smoke tests against a disposable MR
+- Changed-file content and file comparison tools
+- Human-readable MR summary tool
+- Full review submission smoke tests against a non-disposable MR
 
 ## Requirements
 
 - Node.js 20 or newer
 - A GitLab token with the least scopes required for your intended usage
 
-For current read-only usage, use a token that can read the target project, merge request metadata, diffs, discussions, approvals, and pipelines. Future comment-posting tools will require API access and explicit write confirmation.
+For read-only usage, use a token that can read the target project, merge request metadata, diffs, discussions, approvals, and pipelines. Write tools require API access plus explicit write confirmation.
 
 ## Tool Notes
 
@@ -43,7 +45,7 @@ For current read-only usage, use a token that can read the target project, merge
 
 `plan_review_comments` accepts proposed findings and maps them to valid GitLab diff positions when possible. It does not post comments. If a finding cannot be mapped safely, it plans a general MR comment instead. Similar unresolved discussions are marked as duplicates.
 
-`create_merge_request_note`, `create_merge_request_diff_note`, and `submit_review_comments` are write-capable tools. They require `confirm_write: true`; `dry_run` defaults to `REVIEW_DRY_RUN_DEFAULT`. Batch submission skips duplicate planned comments by default and reports per-comment results.
+`create_merge_request_note`, `create_merge_request_diff_note`, `resolve_discussion`, and `submit_review_comments` are write-capable tools. They require `confirm_write: true`; `dry_run` defaults to `REVIEW_DRY_RUN_DEFAULT`. Batch submission skips duplicate planned comments by default and reports per-comment results.
 
 ## Configuration
 
