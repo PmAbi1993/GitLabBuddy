@@ -1,0 +1,27 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required:
+      - gitlabToken
+      - gitlabHost
+    properties:
+      gitlabToken:
+        type: string
+        description: GitLab token with access to the projects being reviewed.
+      gitlabHost:
+        type: string
+        default: https://gitlab.com
+      reviewDryRunDefault:
+        type: boolean
+        default: true
+  commandFunction: |
+    (config) => ({
+      command: "node",
+      args: ["dist/index.js"],
+      env: {
+        GITLAB_TOKEN: config.gitlabToken,
+        GITLAB_HOST: config.gitlabHost,
+        REVIEW_DRY_RUN_DEFAULT: String(config.reviewDryRunDefault ?? true)
+      }
+    })
