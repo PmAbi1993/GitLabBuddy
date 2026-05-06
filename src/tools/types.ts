@@ -87,14 +87,14 @@ export interface GitLabDiscussionNote {
 }
 
 export interface GitLabDiscussionPosition {
-  base_sha?: string;
-  start_sha?: string;
-  head_sha?: string;
-  old_path?: string;
-  new_path?: string;
-  position_type?: string;
-  old_line?: number | null;
-  new_line?: number | null;
+  base_sha?: string | undefined;
+  start_sha?: string | undefined;
+  head_sha?: string | undefined;
+  old_path?: string | undefined;
+  new_path?: string | undefined;
+  position_type?: string | undefined;
+  old_line?: number | null | undefined;
+  new_line?: number | null | undefined;
   line_range?: unknown;
 }
 
@@ -129,6 +129,20 @@ export interface GitLabApi {
       mergeRequestIid: number,
       options?: Record<string, unknown>
     ): Promise<GitLabDiscussion[]>;
+    create?(
+      projectId: string | number,
+      mergeRequestIid: number,
+      body: string,
+      options?: { position?: Record<string, unknown> } & Record<string, unknown>
+    ): Promise<GitLabDiscussion>;
+  };
+  MergeRequestNotes?: {
+    create?(
+      projectId: string | number,
+      mergeRequestIid: number,
+      body: string,
+      options?: Record<string, unknown>
+    ): Promise<unknown>;
   };
   MergeRequestApprovals?: {
     show?: (projectId: string | number, mergeRequestIid: number) => Promise<unknown>;

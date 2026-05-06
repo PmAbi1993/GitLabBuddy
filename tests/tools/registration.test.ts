@@ -14,8 +14,11 @@ describe("tool registration", () => {
       "get_merge_request",
       "get_merge_request_diffs",
       "get_merge_request_discussions",
+      "create_merge_request_note",
+      "create_merge_request_diff_note",
       "prepare_review_context",
-      "plan_review_comments"
+      "plan_review_comments",
+      "submit_review_comments"
     ]);
   });
 });

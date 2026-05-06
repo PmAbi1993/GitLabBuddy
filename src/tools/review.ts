@@ -6,6 +6,7 @@ import { planReviewComments } from "../review/commentPlanner.js";
 import { reviewFindingsSchema } from "../review/findings.js";
 import { fetchMergeRequestDiffs } from "./diffs.js";
 import { fetchMergeRequestDiscussions } from "./discussions.js";
+import { createMergeRequestDiffNote, createMergeRequestNote } from "./discussions.js";
 import type { GitLabDiscussion, GitLabMergeRequest, GitLabMergeRequestDiff, ToolContext, ToolRegistrar } from "./types.js";
 
 export const prepareReviewContextInput = z.object({
@@ -21,6 +22,39 @@ export const planReviewCommentsInput = z.object({
   project_id: projectIdSchema,
   merge_request_iid: z.number().int().positive(),
   findings: reviewFindingsSchema
+});
+
+const plannedCommentInput = z.object({
+  fingerprint: z.string().min(1),
+  severity: z.string().min(1),
+  title: z.string().min(1),
+  body: z.string().min(1),
+  kind: z.enum(["diff", "general"]),
+  duplicate: z.boolean().default(false),
+  duplicate_reason: z.string().optional(),
+  mapping_status: z.enum(["mapped", "general_fallback", "duplicate"]),
+  fallback_reason: z.string().optional(),
+  position: z
+    .object({
+      base_sha: z.string().min(1).optional(),
+      start_sha: z.string().min(1).optional(),
+      head_sha: z.string().min(1).optional(),
+      old_path: z.string().min(1).optional(),
+      new_path: z.string().min(1).optional(),
+      position_type: z.literal("text").optional(),
+      old_line: z.number().int().positive().nullable().optional(),
+      new_line: z.number().int().positive().nullable().optional()
+    })
+    .optional()
+});
+
+export const submitReviewCommentsInput = z.object({
+  project_id: projectIdSchema,
+  merge_request_iid: z.number().int().positive(),
+  comments: z.array(plannedCommentInput).min(1),
+  confirm_write: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional(),
+  skip_duplicates: z.boolean().optional().default(true)
 });
 
 export function registerReviewTools(server: ToolRegistrar, context: ToolContext): void {
@@ -108,6 +142,95 @@ export function registerReviewTools(server: ToolRegistrar, context: ToolContext)
       }
     }
   );
+
+  server.tool(
+    "submit_review_comments",
+    "Submit planned review comments to GitLab with dry-run and explicit write confirmation.",
+    submitReviewCommentsInput.shape,
+    async (input) => {
+      try {
+        return ok(await submitReviewComments(context, input));
+      } catch (error) {
+        return gitlabFailure(error);
+      }
+    }
+  );
+}
+
+export async function submitReviewComments(
+  context: ToolContext,
+  input: z.infer<typeof submitReviewCommentsInput>
+) {
+  if (!input.confirm_write) {
+    return {
+      ok: false,
+      error: {
+        message: "Batch write operation requires confirm_write: true.",
+        hint: "Use dry_run: true with confirm_write: true to preview planned writes."
+      }
+    };
+  }
+
+  const results = [];
+
+  for (const comment of input.comments) {
+    if (comment.duplicate && input.skip_duplicates) {
+      results.push({
+        fingerprint: comment.fingerprint,
+        status: "skipped",
+        reason: comment.duplicate_reason ?? "Duplicate planned comment skipped."
+      });
+      continue;
+    }
+
+    try {
+      const body = formatSubmittedComment(comment);
+      const result =
+        comment.kind === "diff" && comment.position
+          ? await createMergeRequestDiffNote(context, {
+              projectId: input.project_id,
+              mergeRequestIid: input.merge_request_iid,
+              body,
+              position: comment.position,
+              confirmWrite: input.confirm_write,
+              dryRun: input.dry_run
+            })
+          : await createMergeRequestNote(context, {
+              projectId: input.project_id,
+              mergeRequestIid: input.merge_request_iid,
+              body,
+              confirmWrite: input.confirm_write,
+              dryRun: input.dry_run
+            });
+
+      results.push({
+        fingerprint: comment.fingerprint,
+        ...result
+      });
+    } catch (error) {
+      results.push({
+        fingerprint: comment.fingerprint,
+        status: "failed",
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    results,
+    counts: {
+      total: results.length,
+      posted: results.filter((result) => result.status === "posted").length,
+      dry_run: results.filter((result) => result.status === "dry_run").length,
+      skipped: results.filter((result) => result.status === "skipped").length,
+      failed: results.filter((result) => result.status === "failed").length
+    }
+  };
+}
+
+function formatSubmittedComment(comment: z.infer<typeof plannedCommentInput>): string {
+  return `**${comment.severity.toUpperCase()}**: ${comment.title}\n\n${comment.body}`;
 }
 
 async function fetchRawDiffs(
