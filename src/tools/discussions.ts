@@ -215,16 +215,7 @@ export async function createMergeRequestDiffNote(context: ToolContext, request: 
     };
   }
 
-  if (!context.gitlab.MergeRequestDiscussions?.create) {
-    throw new Error("GitLab client does not support MergeRequestDiscussions.create.");
-  }
-
-  const result = await context.gitlab.MergeRequestDiscussions.create(
-    request.projectId,
-    request.mergeRequestIid,
-    body,
-    { position: request.position }
-  );
+  const result = await postMergeRequestDiffDiscussion(context, request, body);
 
   return {
     status: "posted",
@@ -263,6 +254,51 @@ function validatePosition(position: GitLabDiscussionPosition): string | undefine
   }
   if (!position.old_line && !position.new_line) {
     return "Position requires old_line or new_line.";
+  }
+
+  return undefined;
+}
+
+async function postMergeRequestDiffDiscussion(
+  context: ToolContext,
+  request: CreateDiffNoteRequest,
+  body: string
+) {
+  const response = await fetch(
+    `${context.config.gitlabHost.replace(/\/$/, "")}/api/v4/projects/${encodeURIComponent(
+      String(request.projectId)
+    )}/merge_requests/${request.mergeRequestIid}/discussions`,
+    {
+      method: "POST",
+      headers: {
+        "PRIVATE-TOKEN": context.config.gitlabToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        body,
+        position: request.position
+      })
+    }
+  );
+
+  const text = await response.text();
+  const payload = text ? JSON.parse(text) : null;
+
+  if (!response.ok) {
+    throw new Error(extractGitLabMessage(payload) ?? response.statusText);
+  }
+
+  return payload;
+}
+
+function extractGitLabMessage(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== "object") {
+    return undefined;
+  }
+
+  const message = (payload as { message?: unknown }).message;
+  if (typeof message === "string") {
+    return message;
   }
 
   return undefined;

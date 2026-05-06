@@ -133,7 +133,7 @@ export interface GitLabApi {
       projectId: string | number,
       mergeRequestIid: number,
       body: string,
-      options?: { position?: GitLabDiscussionPosition } & Record<string, unknown>
+      options?: { position?: Record<string, unknown> } & Record<string, unknown>
     ): Promise<GitLabDiscussion>;
   };
   MergeRequestNotes?: {

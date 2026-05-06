@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerDiscussionTools } from "../../src/tools/discussions.js";
 import type { ToolContext } from "../../src/tools/types.js";
 import { FakeServer } from "../helpers/fakeServer.js";
@@ -96,6 +96,10 @@ describe("get_merge_request_discussions", () => {
 });
 
 describe("merge request write tools", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("requires confirmation before creating a general note", async () => {
     const create = vi.fn();
     const server = new FakeServer();
@@ -161,9 +165,13 @@ describe("merge request write tools", () => {
   });
 
   it("creates diff notes with position data when confirmed", async () => {
-    const create = vi.fn().mockResolvedValueOnce({ id: "discussion" });
+    const fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: async () => JSON.stringify({ id: "discussion" })
+    });
+    vi.stubGlobal("fetch", fetch);
     const server = new FakeServer();
-    registerDiscussionTools(server, context({ MergeRequestDiscussions: { all: vi.fn(), create } }));
+    registerDiscussionTools(server, context({ MergeRequestDiscussions: { all: vi.fn() } }));
 
     const position = {
       base_sha: "base",
@@ -184,7 +192,20 @@ describe("merge request write tools", () => {
     });
     const payload = JSON.parse(responseBody(response));
 
-    expect(create).toHaveBeenCalledWith(1, 2, "Line comment", { position });
+    expect(fetch).toHaveBeenCalledWith(
+      "https://gitlab.example.com/api/v4/projects/1/merge_requests/2/discussions",
+      {
+        method: "POST",
+        headers: {
+          "PRIVATE-TOKEN": "token-placeholder",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          body: "Line comment",
+          position
+        })
+      }
+    );
     expect(payload.data).toMatchObject({
       status: "posted",
       kind: "diff",
