@@ -95,6 +95,104 @@ describe("get_merge_request_discussions", () => {
   });
 });
 
+describe("merge request write tools", () => {
+  it("requires confirmation before creating a general note", async () => {
+    const create = vi.fn();
+    const server = new FakeServer();
+    registerDiscussionTools(server, context({ MergeRequestNotes: { create } }));
+
+    const response = await server.getTool("create_merge_request_note").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      body: "Do not post"
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(create).not.toHaveBeenCalled();
+    expect(payload.data).toMatchObject({
+      ok: false,
+      status: "failed",
+      error: { message: "Write operation requires confirm_write: true." }
+    });
+  });
+
+  it("dry-runs general notes without calling GitLab", async () => {
+    const create = vi.fn();
+    const server = new FakeServer();
+    registerDiscussionTools(server, context({ MergeRequestNotes: { create } }));
+
+    const response = await server.getTool("create_merge_request_note").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      body: "Preview only",
+      confirm_write: true,
+      dry_run: true
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(create).not.toHaveBeenCalled();
+    expect(payload.data).toMatchObject({
+      status: "dry_run",
+      kind: "general",
+      body: "Preview only"
+    });
+  });
+
+  it("creates general notes when confirmed and not dry-run", async () => {
+    const create = vi.fn().mockResolvedValueOnce({ id: 123 });
+    const server = new FakeServer();
+    registerDiscussionTools(server, context({ MergeRequestNotes: { create } }));
+
+    const response = await server.getTool("create_merge_request_note").handler({
+      project_id: "team/project",
+      merge_request_iid: 2,
+      body: "Post this",
+      confirm_write: true,
+      dry_run: false
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(create).toHaveBeenCalledWith("team/project", 2, "Post this");
+    expect(payload.data).toMatchObject({
+      status: "posted",
+      kind: "general",
+      result: { id: 123 }
+    });
+  });
+
+  it("creates diff notes with position data when confirmed", async () => {
+    const create = vi.fn().mockResolvedValueOnce({ id: "discussion" });
+    const server = new FakeServer();
+    registerDiscussionTools(server, context({ MergeRequestDiscussions: { all: vi.fn(), create } }));
+
+    const position = {
+      base_sha: "base",
+      start_sha: "start",
+      head_sha: "head",
+      old_path: "src/a.ts",
+      new_path: "src/a.ts",
+      position_type: "text" as const,
+      new_line: 10
+    };
+    const response = await server.getTool("create_merge_request_diff_note").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      body: "Line comment",
+      position,
+      confirm_write: true,
+      dry_run: false
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(create).toHaveBeenCalledWith(1, 2, "Line comment", { position });
+    expect(payload.data).toMatchObject({
+      status: "posted",
+      kind: "diff",
+      result: { id: "discussion" }
+    });
+  });
+});
+
 function context(gitlab: Partial<ToolContext["gitlab"]>): ToolContext {
   return {
     config: {

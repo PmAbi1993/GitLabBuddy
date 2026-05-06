@@ -120,6 +120,100 @@ describe("plan_review_comments", () => {
   });
 });
 
+describe("submit_review_comments", () => {
+  it("requires batch write confirmation", async () => {
+    const server = new FakeServer();
+    registerReviewTools(server, context({}));
+
+    const response = await server.getTool("submit_review_comments").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      comments: [plannedGeneralComment()]
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(payload.data).toMatchObject({
+      ok: false,
+      error: { message: "Batch write operation requires confirm_write: true." }
+    });
+  });
+
+  it("dry-runs planned comments without calling GitLab writes", async () => {
+    const createNote = vi.fn();
+    const createDiscussion = vi.fn();
+    const server = new FakeServer();
+    registerReviewTools(
+      server,
+      context({
+        MergeRequestNotes: { create: createNote },
+        MergeRequestDiscussions: { all: vi.fn(), create: createDiscussion }
+      })
+    );
+
+    const response = await server.getTool("submit_review_comments").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      confirm_write: true,
+      dry_run: true,
+      comments: [plannedGeneralComment(), plannedDiffComment()]
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(createNote).not.toHaveBeenCalled();
+    expect(createDiscussion).not.toHaveBeenCalled();
+    expect(payload.data.counts).toMatchObject({
+      total: 2,
+      dry_run: 2,
+      posted: 0
+    });
+  });
+
+  it("skips duplicate planned comments by default", async () => {
+    const createNote = vi.fn();
+    const server = new FakeServer();
+    registerReviewTools(server, context({ MergeRequestNotes: { create: createNote } }));
+
+    const response = await server.getTool("submit_review_comments").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      confirm_write: true,
+      dry_run: false,
+      comments: [{ ...plannedGeneralComment(), duplicate: true, duplicate_reason: "Already exists" }]
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(createNote).not.toHaveBeenCalled();
+    expect(payload.data).toMatchObject({
+      counts: { skipped: 1 },
+      results: [{ status: "skipped", reason: "Already exists" }]
+    });
+  });
+
+  it("continues after a failed planned comment", async () => {
+    const createNote = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("GitLab 500"))
+      .mockResolvedValueOnce({ id: 2 });
+    const server = new FakeServer();
+    registerReviewTools(server, context({ MergeRequestNotes: { create: createNote } }));
+
+    const response = await server.getTool("submit_review_comments").handler({
+      project_id: 1,
+      merge_request_iid: 2,
+      confirm_write: true,
+      dry_run: false,
+      comments: [plannedGeneralComment("a"), plannedGeneralComment("b")]
+    });
+    const payload = JSON.parse(responseBody(response));
+
+    expect(createNote).toHaveBeenCalledTimes(2);
+    expect(payload.data.counts).toMatchObject({
+      failed: 1,
+      posted: 1
+    });
+  });
+});
+
 function context(gitlab: Partial<ToolContext["gitlab"]>): ToolContext {
   return {
     config: {
@@ -144,4 +238,37 @@ function context(gitlab: Partial<ToolContext["gitlab"]>): ToolContext {
 
 function responseBody(response: unknown): string {
   return (response as { content: Array<{ text: string }> }).content[0]?.text ?? "";
+}
+
+function plannedGeneralComment(fingerprint = "general-1") {
+  return {
+    fingerprint,
+    severity: "medium",
+    title: "General finding",
+    body: "Please check this.",
+    kind: "general",
+    duplicate: false,
+    mapping_status: "general_fallback"
+  };
+}
+
+function plannedDiffComment() {
+  return {
+    fingerprint: "diff-1",
+    severity: "high",
+    title: "Diff finding",
+    body: "Please check this line.",
+    kind: "diff",
+    duplicate: false,
+    mapping_status: "mapped",
+    position: {
+      base_sha: "base",
+      start_sha: "start",
+      head_sha: "head",
+      old_path: "src/a.ts",
+      new_path: "src/a.ts",
+      position_type: "text",
+      new_line: 3
+    }
+  };
 }

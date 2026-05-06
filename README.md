@@ -13,6 +13,9 @@ Implemented in this initial scaffold:
 - `get_merge_request_discussions`
 - `prepare_review_context`
 - `plan_review_comments`
+- `create_merge_request_note`
+- `create_merge_request_diff_note`
+- `submit_review_comments`
 - Environment-driven configuration with fail-fast validation
 - Consistent JSON MCP responses
 - GitLab-aware error hints
@@ -20,7 +23,8 @@ Implemented in this initial scaffold:
 
 Planned next:
 
-- Confirmed write tools
+- Resolve-discussion workflow
+- Full review submission smoke tests against a disposable MR
 
 ## Requirements
 
@@ -38,6 +42,8 @@ For current read-only usage, use a token that can read the target project, merge
 `prepare_review_context` composes MR metadata, approvals, latest pipeline state, diffs, and discussions into a compact JSON payload intended for AI review.
 
 `plan_review_comments` accepts proposed findings and maps them to valid GitLab diff positions when possible. It does not post comments. If a finding cannot be mapped safely, it plans a general MR comment instead. Similar unresolved discussions are marked as duplicates.
+
+`create_merge_request_note`, `create_merge_request_diff_note`, and `submit_review_comments` are write-capable tools. They require `confirm_write: true`; `dry_run` defaults to `REVIEW_DRY_RUN_DEFAULT`. Batch submission skips duplicate planned comments by default and reports per-comment results.
 
 ## Configuration
 
@@ -97,5 +103,5 @@ npm run dev
 - Tokens are read only from environment variables.
 - Tokens are never logged or returned in tool responses.
 - Read tools are safe by default.
-- Write tools are intentionally not part of this first scaffold.
-- Future write tools must require `confirm_write: true` and support dry-run behavior where applicable.
+- Write tools require `confirm_write: true`.
+- Write tools support dry-run behavior where applicable.
